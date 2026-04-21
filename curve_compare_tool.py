@@ -70,6 +70,16 @@ class CurveCompareApp:
                   command=self.remove_selected_entries).pack(side="left", padx=4)
         tk.Button(btn_row, text="Plot Selected Curves", width=20,
                   bg="#1f6feb", fg="white", command=self.plot_selected_curves).pack(side="left", padx=4)
+        self.fractional_octave_var = tk.StringVar(value="3")
+        ttk.Combobox(
+            btn_row,
+            textvariable=self.fractional_octave_var,
+            values=["3", "6", "12"],
+            state="readonly",
+            width=6,
+        ).pack(side="left", padx=(10, 4))
+        tk.Button(btn_row, text="Plot Fractional-Octave Steps", width=28,
+                  bg="#bf8700", fg="white", command=self.plot_selected_fractional_octave_curves).pack(side="left", padx=4)
 
         middle = ttk.LabelFrame(self.root, text="2) Subtract Curves (A - B)", padding=10)
         middle.pack(fill="x", padx=10, pady=6)
@@ -309,6 +319,139 @@ class CurveCompareApp:
         if abs(offset) < 1e-12:
             return name
         return f"{name} ({offset:+.2f} dB)"
+
+    def _generate_fractional_octave_centers(self, fraction, min_freq, max_freq):
+        centers = []
+        n_start = int(np.floor(fraction * np.log2(max(min_freq, 1e-9) / 1000.0))) - 2
+        n_end = int(np.ceil(fraction * np.log2(max_freq / 1000.0))) + 2
+
+        for n in range(n_start, n_end + 1):
+            center = 1000.0 * (2.0 ** (n / fraction))
+            if min_freq <= center <= max_freq:
+                centers.append(center)
+
+        return np.array(sorted(set(centers)), dtype=np.float64)
+
+    def _fractional_octave_average(self, frequencies, magnitudes, fraction):
+        valid_mask = (
+            np.isfinite(frequencies)
+            & np.isfinite(magnitudes)
+            & (frequencies > 0)
+            & (frequencies >= PLOT_FREQ_MIN_HZ)
+        )
+        frequencies = frequencies[valid_mask]
+        magnitudes = magnitudes[valid_mask]
+
+        if len(frequencies) < 2:
+            return np.array([]), np.array([]), np.array([]), np.array([])
+
+        order = np.argsort(frequencies)
+        frequencies = frequencies[order]
+        magnitudes = magnitudes[order]
+
+        centers = self._generate_fractional_octave_centers(
+            fraction,
+            float(frequencies[0]),
+            float(frequencies[-1]),
+        )
+
+        valid_centers = []
+        band_lowers = []
+        band_uppers = []
+        band_values = []
+        half_band_ratio = 2.0 ** (1.0 / (2.0 * fraction))
+
+        for center in centers:
+            lower = center / half_band_ratio
+            upper = center * half_band_ratio
+            mask = (frequencies >= lower) & (frequencies < upper)
+
+            if np.any(mask):
+                value = float(np.mean(magnitudes[mask]))
+            else:
+                if lower < frequencies[0] or upper > frequencies[-1]:
+                    continue
+                value = float(np.interp(center, frequencies, magnitudes))
+
+            valid_centers.append(center)
+            band_lowers.append(lower)
+            band_uppers.append(upper)
+            band_values.append(value)
+
+        if not band_values:
+            return np.array([]), np.array([]), np.array([]), np.array([])
+
+        return (
+            np.array(band_lowers, dtype=np.float64),
+            np.array(band_uppers, dtype=np.float64),
+            np.array(band_values, dtype=np.float64),
+            np.array(valid_centers, dtype=np.float64),
+        )
+
+    def _build_step_series(self, band_lowers, band_uppers, band_values):
+        x_values = []
+        y_values = []
+        for lower, upper, value in zip(band_lowers, band_uppers, band_values):
+            x_values.extend([lower, upper])
+            y_values.extend([value, value])
+
+        return np.array(x_values, dtype=np.float64), np.array(y_values, dtype=np.float64)
+
+    def plot_selected_fractional_octave_curves(self):
+        selected_idx = self.listbox.curselection()
+        if not selected_idx:
+            messagebox.showwarning("Warning", "Please select at least one curve")
+            return
+
+        try:
+            fraction = int(self.fractional_octave_var.get())
+        except ValueError:
+            messagebox.showerror("Error", "Fractional octave must be 3, 6, or 12")
+            return
+
+        selected_names = [self.listbox.get(i) for i in selected_idx]
+
+        plt.figure(figsize=(13, 6), dpi=100)
+        plotted_count = 0
+
+        for name in selected_names:
+            freqs, mag, _ = self._load_curve(name)
+            if len(freqs) == 0:
+                self._log(f"Skip empty curve: {name}")
+                continue
+
+            shifted_mag = mag + self._get_curve_offset(name)
+            band_lowers, band_uppers, band_values, centers = self._fractional_octave_average(
+                freqs,
+                shifted_mag,
+                fraction,
+            )
+            if len(band_values) == 0:
+                self._log(f"Skip curve without valid fractional-octave bands: {name}")
+                continue
+
+            step_x, step_y = self._build_step_series(band_lowers, band_uppers, band_values)
+            plt.plot(step_x, step_y, linewidth=2.0, label=self._format_curve_label(name))
+            plt.scatter(centers, band_values, s=14)
+            plotted_count += 1
+
+        if plotted_count == 0:
+            plt.close()
+            messagebox.showwarning("Warning", "No valid fractional-octave data could be plotted")
+            return
+
+        plt.xscale("log")
+        plt.axhline(y=0, color="k", linestyle="--", linewidth=1, alpha=0.5)
+        plt.grid(True, which="both", alpha=0.3)
+        plt.xlabel("Frequency (Hz)")
+        plt.ylabel("Magnitude (dB)")
+        plt.title(f"{1}/{fraction} Octave Step Comparison")
+        plt.legend(loc="best", fontsize=9)
+        plt.xlim(left=PLOT_FREQ_MIN_HZ)
+        plt.tight_layout()
+        plt.show()
+
+        self._log(f"Plotted {plotted_count} curves with 1/{fraction} octave step processing")
 
     def create_manual_curve(self):
         curve_name = self.manual_name_var.get().strip()
