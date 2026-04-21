@@ -174,7 +174,7 @@ def run_test(wav_file, octave, sample_rate, output_dir, no_plot, verbose):
         
         fig, ax = visualization.plot_hardware_response(
             hw_freqs, hw_response,
-            title=f"硬件频响曲线 ({timestamp})",
+            title=f"Hardware Frequency Response ({timestamp})",
             show=False
         )
         
@@ -183,6 +183,7 @@ def run_test(wav_file, octave, sample_rate, output_dir, no_plot, verbose):
         
         fig2, ax2 = visualization.plot_comparison_before_after(
             ref_freqs, ref_mag, rec_freqs, rec_mag,
+            title="Reference Signal Frequency vs Recorded Signal Frequency",
             show=False
         )
         fig2_path = csv_path.replace('.csv', '_comparison.png')
@@ -231,7 +232,7 @@ def compare_csv_files(csv_files, output_dir, no_plot, verbose):
     if not no_plot:
         print("\n生成对比图表...")
         fig, ax = visualization.plot_multi_test_results(
-            data_list, title="频响数据对比分析", show=True
+            data_list, title="Hardware Frequency Response Comparison", show=True
         )
     
     print("\n完成！")

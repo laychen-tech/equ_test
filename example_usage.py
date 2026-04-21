@@ -121,7 +121,7 @@ def example_3_multiple_signals():
     # 绘制对比图
     fig, ax = viz.plot_multiple_frequency_responses(
         data_list, 
-        title="多个设备频响对比",
+        title="Multiple Frequency Responses Comparison",
         show=True
     )
 
@@ -153,7 +153,7 @@ def example_4_load_and_compare_csv():
             # 显示对比图
             fig, ax = viz.plot_multi_test_results(
                 data_list,
-                title="多次测试结果对比",
+                title="Hardware Frequency Response Comparison",
                 show=True
             )
 
@@ -195,7 +195,7 @@ def example_5_custom_analysis():
     viz = Visualization(dpi=PLOT_DPI)
     fig, ax = viz.plot_multiple_frequency_responses(
         [(freqs_raw, mag_raw, "原始信号"), (freqs_win, mag_win, "加窗信号")],
-        title="加窗效果对比",
+        title="Custom Signal Processing Analysis",
         show=True
     )
 
@@ -226,7 +226,7 @@ def example_6_batch_testing():
     viz = Visualization(dpi=PLOT_DPI)
     fig, ax = viz.plot_multi_test_results(
         results,
-        title="批量测试结果对比",
+        title="Comparison of Multiple Test Results for Hardware Frequency Response",
         show=True
     )
 

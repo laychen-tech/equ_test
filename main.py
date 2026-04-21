@@ -15,7 +15,7 @@ class AudioFrequencyTestApp:
     
     def __init__(self, root):
         self.root = root
-        self.root.title("音频硬件频响测试")
+        self.root.title("Audio Frequency Test Tool")
         self.root.geometry("900x750")
         
         # 初始化各个模块
@@ -184,7 +184,7 @@ class AudioFrequencyTestApp:
             if csv_path:
                 fig, ax = self.visualization.plot_hardware_response(
                     hw_freqs, hw_response,
-                    title=f"硬件频响曲线 ({timestamp})",
+                    title=f"Hardware Frequency Response ({timestamp})",
                     show=False
                 )
                 
@@ -244,7 +244,7 @@ class AudioFrequencyTestApp:
         )
         
         fig, ax = self.visualization.plot_frequency_response(
-            freqs, mag, title="录制信号频响", show=True
+            freqs, mag, title="Recorded Signal Frequency Response", show=True
         )
     
     def plot_comparison(self):
@@ -276,7 +276,7 @@ class AudioFrequencyTestApp:
             data_list.append((test['frequencies'], test['hardware_response'], label))
         
         fig, ax = self.visualization.plot_multi_test_results(
-            data_list, title="多次测试结果对比", show=True
+            data_list, title="Comparison of Multiple Test Results for Hardware Frequency Response", show=True
         )
     
     def load_compare_csv(self):
@@ -309,7 +309,7 @@ class AudioFrequencyTestApp:
         
         if data_list:
             fig, ax = self.visualization.plot_multi_test_results(
-                data_list, title="硬件频响多文件对比", show=True
+                data_list, title="Comparison of Multiple Test Results for Hardware Frequency Response", show=True
             )
         else:
             messagebox.showwarning("警告", "没有成功加载任何CSV文件")

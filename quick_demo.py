@@ -99,14 +99,14 @@ def quick_demo():
     viz.plot_comparison_before_after(
         ref_freqs, ref_mag,
         rec_freqs, rec_mag,
-        title="演示：参考信号 vs 录制信号",
+        title="Reference Signal Frequency vs Recorded Signal Frequency",
         show=True
     )
     
     # 图2: 硬件频响
     viz.plot_hardware_response(
         hw_freqs, hw_response,
-        title="演示：硬件频响曲线",
+        title="Hardware Frequency Response",
         show=True
     )
     
