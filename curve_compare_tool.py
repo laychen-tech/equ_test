@@ -23,6 +23,20 @@ from data_manager import DataManager
 
 PLOT_FREQ_MIN_HZ = 100.0
 
+LOWER_LIMIT_POINTS = np.array([
+    [100.0, 0.0],
+    [250.0, 0.0],
+    [350.0, -1.0],
+    [10000.0, -1.0],
+], dtype=np.float64)
+
+UPPER_LIMIT_POINTS = np.array([
+    [200.0, -20.0],
+    [350.0, -14.0],
+    [5000.0, -14.0],
+    [6300.0, -20.0],
+], dtype=np.float64)
+
 
 class CurveCompareApp:
     def __init__(self, root):
@@ -80,6 +94,12 @@ class CurveCompareApp:
         ).pack(side="left", padx=(10, 4))
         tk.Button(btn_row, text="Plot Fractional-Octave Steps", width=28,
                   bg="#bf8700", fg="white", command=self.plot_selected_fractional_octave_curves).pack(side="left", padx=4)
+        self.auto_shift_to_limit_var = tk.BooleanVar(value=True)
+        tk.Checkbutton(
+            btn_row,
+            text="Auto Shift To Limits",
+            variable=self.auto_shift_to_limit_var,
+        ).pack(side="left", padx=(8, 4))
 
         middle = ttk.LabelFrame(self.root, text="2) Subtract Curves (A - B)", padding=10)
         middle.pack(fill="x", padx=10, pady=6)
@@ -397,6 +417,57 @@ class CurveCompareApp:
 
         return np.array(x_values, dtype=np.float64), np.array(y_values, dtype=np.float64)
 
+    def _interp_polyline_logx(self, points, target_freqs):
+        x = points[:, 0]
+        y = points[:, 1]
+        valid = (target_freqs >= x[0]) & (target_freqs <= x[-1])
+        out = np.full_like(target_freqs, np.nan, dtype=np.float64)
+        if np.any(valid):
+            out[valid] = np.interp(np.log10(target_freqs[valid]), np.log10(x), y)
+        return out
+
+    def _find_best_shift_to_limits(self, freqs, mags, lower_line, upper_line):
+        valid = np.isfinite(freqs) & np.isfinite(mags) & np.isfinite(lower_line) & np.isfinite(upper_line)
+        if not np.any(valid):
+            return 0.0, 0, 0
+
+        y = mags[valid]
+        lo = np.minimum(lower_line[valid], upper_line[valid])
+        hi = np.maximum(lower_line[valid], upper_line[valid])
+
+        intervals = np.column_stack((lo - y, hi - y))
+        events = []
+        for start, end in intervals:
+            if start > end:
+                start, end = end, start
+            events.append((start, 1))
+            events.append((end, -1))
+
+        events.sort(key=lambda item: (item[0], -item[1]))
+
+        current = 0
+        best = -1
+        best_start = None
+        best_end = None
+
+        for i, (pos, delta) in enumerate(events):
+            current += delta
+            if i < len(events) - 1:
+                next_pos = events[i + 1][0]
+                if next_pos > pos and current > best:
+                    best = current
+                    best_start = pos
+                    best_end = next_pos
+
+        if best_start is None or best_end is None:
+            shift = float(np.mean(intervals))
+            inside = int(np.sum((y + shift >= lo) & (y + shift <= hi)))
+            return shift, inside, len(y)
+
+        shift = float((best_start + best_end) / 2.0)
+        inside = int(np.sum((y + shift >= lo) & (y + shift <= hi)))
+        return shift, inside, len(y)
+
     def plot_selected_fractional_octave_curves(self):
         selected_idx = self.listbox.curselection()
         if not selected_idx:
@@ -430,8 +501,29 @@ class CurveCompareApp:
                 self._log(f"Skip curve without valid fractional-octave bands: {name}")
                 continue
 
+            lower_line = self._interp_polyline_logx(LOWER_LIMIT_POINTS, centers)
+            upper_line = self._interp_polyline_logx(UPPER_LIMIT_POINTS, centers)
+
+            auto_shift = 0.0
+            if self.auto_shift_to_limit_var.get():
+                auto_shift, inside_count, total_count = self._find_best_shift_to_limits(
+                    centers,
+                    band_values,
+                    lower_line,
+                    upper_line,
+                )
+                band_values = band_values + auto_shift
+                self._log(
+                    f"Auto-shift {name}: {auto_shift:+.2f} dB, "
+                    f"in-limit points {inside_count}/{total_count}"
+                )
+
             step_x, step_y = self._build_step_series(band_lowers, band_uppers, band_values)
-            plt.plot(step_x, step_y, linewidth=2.0, label=self._format_curve_label(name))
+            label = self._format_curve_label(name)
+            if self.auto_shift_to_limit_var.get() and abs(auto_shift) > 1e-12:
+                label = f"{label} [auto {auto_shift:+.2f} dB]"
+
+            plt.plot(step_x, step_y, linewidth=2.0, label=label)
             plt.scatter(centers, band_values, s=14)
             plotted_count += 1
 
@@ -446,6 +538,15 @@ class CurveCompareApp:
         plt.xlabel("Frequency (Hz)")
         plt.ylabel("Magnitude (dB)")
         plt.title(f"{1}/{fraction} Octave Step Comparison")
+
+        limit_freqs_lower = np.logspace(np.log10(LOWER_LIMIT_POINTS[0, 0]), np.log10(LOWER_LIMIT_POINTS[-1, 0]), 240)
+        limit_vals_lower = self._interp_polyline_logx(LOWER_LIMIT_POINTS, limit_freqs_lower)
+        plt.plot(limit_freqs_lower, limit_vals_lower, color="#d1242f", linewidth=2.2, linestyle="--", label="Lower Limit")
+
+        limit_freqs_upper = np.logspace(np.log10(UPPER_LIMIT_POINTS[0, 0]), np.log10(UPPER_LIMIT_POINTS[-1, 0]), 240)
+        limit_vals_upper = self._interp_polyline_logx(UPPER_LIMIT_POINTS, limit_freqs_upper)
+        plt.plot(limit_freqs_upper, limit_vals_upper, color="#8250df", linewidth=2.2, linestyle="--", label="Upper Limit")
+
         plt.legend(loc="best", fontsize=9)
         plt.xlim(left=PLOT_FREQ_MIN_HZ)
         plt.tight_layout()
