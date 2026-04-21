@@ -10,6 +10,23 @@ class Visualization:
     def __init__(self, dpi=100):
         self.dpi = dpi
         self.colors = plt.cm.tab10(np.linspace(0, 1, 10))
+        self.plot_freq_min_hz = 100.0
+
+    def _apply_freq_axis_start(self, ax, *freq_arrays):
+        valid_freqs = [arr for arr in freq_arrays if arr is not None and len(arr) > 0]
+        if not valid_freqs:
+            return
+
+        positive_max_values = [float(np.max(arr)) for arr in valid_freqs if np.max(arr) > 0]
+        if not positive_max_values:
+            return
+
+        upper = max(positive_max_values)
+        lower = self.plot_freq_min_hz
+        if upper <= lower:
+            upper = lower * 1.01
+
+        ax.set_xlim(left=lower, right=upper)
     
     def plot_frequency_response(self, frequencies, magnitude, title="Frequency Response",
                                xlabel="Frequency (Hz)", ylabel="Magnitude (dB)",
@@ -37,6 +54,7 @@ class Visualization:
         ax.set_title(title, fontsize=14, fontweight='bold')
         ax.grid(True, which='both', alpha=0.3)
         ax.legend()
+        self._apply_freq_axis_start(ax, frequencies)
         
         return fig, ax
     
@@ -81,6 +99,7 @@ class Visualization:
         ax.set_title(title, fontsize=14, fontweight='bold')
         ax.grid(True, which='both', alpha=0.3)
         ax.legend(loc='best', fontsize=10)
+        self._apply_freq_axis_start(ax, *[data[0] for data in data_list if len(data) >= 2])
         
         plt.tight_layout()
         
@@ -127,6 +146,7 @@ class Visualization:
         ax.set_title(title, fontsize=14, fontweight='bold')
         ax.grid(True, which='both', alpha=0.3)
         ax.legend(fontsize=11)
+        self._apply_freq_axis_start(ax, ref_freqs, rec_freqs)
         
         plt.tight_layout()
         
@@ -157,6 +177,7 @@ class Visualization:
         ax.set_title(title, fontsize=14, fontweight='bold')
         ax.grid(True, which='both', alpha=0.3)
         ax.legend(fontsize=11)
+        self._apply_freq_axis_start(ax, frequencies)
         
         plt.tight_layout()
         
@@ -205,6 +226,7 @@ class Visualization:
         ax.set_title(title, fontsize=14, fontweight='bold')
         ax.grid(True, which='both', alpha=0.3)
         ax.legend(loc='best', fontsize=10)
+        self._apply_freq_axis_start(ax, *[data[0] for data in test_results if len(data) >= 2])
         
         plt.tight_layout()
         

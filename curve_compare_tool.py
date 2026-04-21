@@ -21,6 +21,9 @@ import matplotlib.pyplot as plt
 from data_manager import DataManager
 
 
+PLOT_FREQ_MIN_HZ = 100.0
+
+
 class CurveCompareApp:
     def __init__(self, root):
         self.root = root
@@ -424,6 +427,7 @@ class CurveCompareApp:
         plt.ylabel("Magnitude (dB)")
         plt.title("Multi-Curve Comparison")
         plt.legend(loc="best", fontsize=9)
+        plt.xlim(left=PLOT_FREQ_MIN_HZ)
         plt.tight_layout()
         plt.show()
 
@@ -523,6 +527,7 @@ class CurveCompareApp:
         plt.ylabel("Magnitude Difference (dB)")
         plt.title("Difference Curve (A - B)")
         plt.legend(loc="best", fontsize=9)
+        plt.xlim(left=PLOT_FREQ_MIN_HZ)
         plt.tight_layout()
         plt.show()
 
