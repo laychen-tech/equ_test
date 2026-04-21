@@ -1,0 +1,8 @@
+{
+  "timestamp": "20260421_120027",
+  "mode": "two_wav_offline",
+  "reference_signal_file": "w_src_2.wav",
+  "test_signal_file": "res.wav",
+  "fractional_octave": "3",
+  "sample_rate": 44100
+}

@@ -34,6 +34,34 @@ class AudioManager:
             return info[0] if isinstance(info, tuple) else sd.default.device[0]
         except:
             return sd.default.device[0]
+
+    def get_device_name(self, device_id, kind=None):
+        """根据设备ID获取设备名称"""
+        try:
+            if device_id is None or int(device_id) < 0:
+                if kind is not None:
+                    info = sd.query_devices(kind=kind)
+                    if isinstance(info, dict):
+                        return info.get('name', 'Unknown Device')
+                return 'Unknown Device'
+
+            info = sd.query_devices(int(device_id))
+            if isinstance(info, dict):
+                return info.get('name', f'Device {device_id}')
+        except Exception:
+            pass
+        return f'Device {device_id}'
+
+    def get_current_device_info(self):
+        """获取当前播放和录音设备信息"""
+        speaker_id = self.get_speaker_device_id()
+        mic_id = self.get_mic_device_id()
+        return {
+            'speaker_id': speaker_id,
+            'speaker_name': self.get_device_name(speaker_id, kind='output'),
+            'mic_id': mic_id,
+            'mic_name': self.get_device_name(mic_id, kind='input'),
+        }
     
     def load_wav_file(self, file_path):
         """加载WAV文件"""

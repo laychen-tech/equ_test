@@ -5,6 +5,7 @@
 
 使用方法：
     python cli_test.py -w reference_signal.wav [-o 3] [-s 44100]
+    python cli_test.py -w reference_signal.wav --test-wav recorded_signal.wav [-o 3]
     python cli_test.py --help
 """
 
@@ -42,6 +43,9 @@ def main():
     # 输入参数
     parser.add_argument('-w', '--wav', type=str,
                        help='参考信号WAV文件路径')
+
+    parser.add_argument('--test-wav', type=str,
+                       help='测试结果WAV文件路径（提供后将跳过播放录制，直接计算）')
     
     # 倍频选项
     parser.add_argument('-o', '--octave', type=int, default=3,
@@ -75,6 +79,17 @@ def main():
     if args.compare:
         # 对比模式
         compare_csv_files(args.compare, args.output_dir, args.no_plot, args.verbose)
+    elif args.wav and args.test_wav:
+        # 双WAV离线模式
+        run_test_with_two_wavs(
+            args.wav,
+            args.test_wav,
+            args.octave,
+            args.sample_rate,
+            args.output_dir,
+            args.no_plot,
+            args.verbose,
+        )
     elif args.wav:
         # 基本测试
         run_test(args.wav, args.octave, args.sample_rate, 
@@ -191,6 +206,105 @@ def run_test(wav_file, octave, sample_rate, output_dir, no_plot, verbose):
     
     print("\n" + "=" * 60)
     print("测试完成！")
+    print(f"结果已保存到: {output_dir}")
+    print(f"CSV文件: {os.path.basename(csv_path)}")
+    print("=" * 60)
+
+
+def run_test_with_two_wavs(reference_wav, test_wav, octave, sample_rate, output_dir, no_plot, verbose):
+    """使用参考WAV和测试结果WAV直接计算频响（不进行播放录制）"""
+
+    print("=" * 60)
+    print("音频硬件频响测试 - 双WAV离线模式")
+    print("=" * 60)
+
+    if not os.path.exists(reference_wav):
+        print(f"[错误] 参考WAV文件不存在: {reference_wav}")
+        sys.exit(1)
+    if not os.path.exists(test_wav):
+        print(f"[错误] 测试结果WAV文件不存在: {test_wav}")
+        sys.exit(1)
+
+    audio_manager = AudioManager(sample_rate=sample_rate)
+    signal_processor = SignalProcessor(sample_rate=sample_rate)
+    data_manager = DataManager(output_dir=output_dir)
+    visualization = Visualization()
+
+    print(f"\n[1/3] 加载参考WAV: {reference_wav}")
+    reference_audio, _ = audio_manager.load_wav_file(reference_wav)
+    if reference_audio is None:
+        print("[错误] 无法加载参考WAV")
+        sys.exit(1)
+
+    print(f"[2/3] 加载测试结果WAV: {test_wav}")
+    recorded_audio, _ = audio_manager.load_wav_file(test_wav)
+    if recorded_audio is None:
+        print("[错误] 无法加载测试结果WAV")
+        sys.exit(1)
+
+    if verbose:
+        print(f"      参考样本数: {len(reference_audio)}")
+        print(f"      测试样本数: {len(recorded_audio)}")
+        print(f"      采样率: {sample_rate} Hz")
+
+    print("\n[3/3] 计算并保存频响数据...")
+    ref_freqs, ref_mag = signal_processor.compute_frequency_response(reference_audio, method='welch')
+    rec_freqs, rec_mag = signal_processor.compute_frequency_response(recorded_audio, method='welch')
+
+    # 对齐频率后计算差值，适配不同长度/频点的输入WAV
+    hw_freqs, hw_response = signal_processor.compute_response_difference_at_bands(
+        ref_freqs, ref_mag, rec_freqs, rec_mag
+    )
+
+    if len(hw_freqs) == 0:
+        print("[错误] 无法计算硬件频响（频率数据为空）")
+        sys.exit(1)
+
+    # 倍频分析
+    if octave > 0:
+        octave_freqs, octave_response = signal_processor.fractional_octave_band_analysis(
+            hw_freqs, hw_response, fraction=octave
+        )
+        print(f"      倍频分析 (1/{octave}): {len(octave_freqs)} 频带")
+
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    csv_path = data_manager.save_hardware_response_with_metadata(
+        hw_freqs,
+        hw_response,
+        metadata={
+            "timestamp": timestamp,
+            "mode": "two_wav_offline",
+            "reference_signal_file": os.path.basename(reference_wav),
+            "test_signal_file": os.path.basename(test_wav),
+            "fractional_octave": str(octave),
+            "sample_rate": sample_rate,
+        },
+        filename=f"hardware_response_from_two_wavs_{timestamp}.csv",
+    )
+
+    if not no_plot:
+        fig, _ = visualization.plot_hardware_response(
+            hw_freqs,
+            hw_response,
+            title=f"Hardware Frequency Response From Two WAVs ({timestamp})",
+            show=False,
+        )
+        fig_path = csv_path.replace('.csv', '.png')
+        visualization.save_figure(fig, fig_path)
+
+        fig2, _ = visualization.plot_comparison_before_after(
+            ref_freqs,
+            ref_mag,
+            rec_freqs,
+            rec_mag,
+            title="Reference WAV vs Test WAV Frequency Response",
+            show=False,
+        )
+        fig2_path = csv_path.replace('.csv', '_comparison.png')
+        visualization.save_figure(fig2, fig2_path)
+
+    print("\n" + "=" * 60)
+    print("离线双WAV计算完成！")
     print(f"结果已保存到: {output_dir}")
     print(f"CSV文件: {os.path.basename(csv_path)}")
     print("=" * 60)

@@ -60,9 +60,19 @@ class AudioFrequencyTestApp:
         tk.Label(frame3, text="样本率 (Hz):").pack(side="left", padx=5)
         self.sample_rate_var = tk.StringVar(value="44100")
         tk.Entry(frame3, textvariable=self.sample_rate_var, width=10).pack(side="left", padx=5)
+
+        # 第四行：当前设备信息
+        frame_device = ttk.LabelFrame(self.root, text="4. 当前音频设备", padding=10)
+        frame_device.pack(fill="x", padx=10, pady=5)
+
+        self.speaker_device_var = tk.StringVar(value="播放设备: 未获取")
+        self.mic_device_var = tk.StringVar(value="录音设备: 未获取")
+        tk.Label(frame_device, textvariable=self.speaker_device_var, anchor="w", fg="navy").pack(fill="x", padx=5, pady=2)
+        tk.Label(frame_device, textvariable=self.mic_device_var, anchor="w", fg="darkgreen").pack(fill="x", padx=5, pady=2)
+        tk.Button(frame_device, text="刷新设备", command=self.refresh_device_display, width=12).pack(anchor="e", padx=5, pady=2)
         
-        # 第四行：操作按钮
-        frame4 = ttk.LabelFrame(self.root, text="4. 操作", padding=10)
+        # 第五行：操作按钮
+        frame4 = ttk.LabelFrame(self.root, text="5. 操作", padding=10)
         frame4.pack(fill="x", padx=10, pady=5)
         
         tk.Button(frame4, text="开始测试", command=self.start_test, bg="green",
@@ -74,8 +84,8 @@ class AudioFrequencyTestApp:
         tk.Button(frame4, text="显示频响对比", command=self.plot_comparison,
                  width=15).pack(side="left", padx=5)
         
-        # 第五行：结果查看
-        frame5 = ttk.LabelFrame(self.root, text="5. 测试结果", padding=10)
+        # 第六行：结果查看
+        frame5 = ttk.LabelFrame(self.root, text="6. 测试结果", padding=10)
         frame5.pack(fill="both", expand=True, padx=10, pady=5)
         
         tk.Button(frame5, text="查看所有硬件频响结果", command=self.plot_all_tests,
@@ -92,6 +102,23 @@ class AudioFrequencyTestApp:
         status_bar = tk.Label(self.root, textvariable=self.status_var, bd=1,
                              relief="sunken", anchor="w", bg="lightgray")
         status_bar.pack(fill="x", side="bottom")
+
+        self.refresh_device_display()
+
+    def refresh_device_display(self):
+        """刷新UI中的播放/录音设备显示"""
+        try:
+            device_info = self.audio_manager.get_current_device_info()
+            self.speaker_device_var.set(
+                f"播放设备: {device_info['speaker_name']} (ID: {device_info['speaker_id']})"
+            )
+            self.mic_device_var.set(
+                f"录音设备: {device_info['mic_name']} (ID: {device_info['mic_id']})"
+            )
+        except Exception as e:
+            self.speaker_device_var.set("播放设备: 获取失败")
+            self.mic_device_var.set("录音设备: 获取失败")
+            self.status_var.set(f"设备信息获取失败: {e}")
     
     def select_wav_file(self):
         """选择WAV文件"""
@@ -127,6 +154,15 @@ class AudioFrequencyTestApp:
         self.root.update()
         
         try:
+            self.refresh_device_display()
+            device_info = self.audio_manager.get_current_device_info()
+            device_text = (
+                f"播放设备: {device_info['speaker_name']} (ID: {device_info['speaker_id']}) | "
+                f"录音设备: {device_info['mic_name']} (ID: {device_info['mic_id']})"
+            )
+            self.status_var.set(f"正在进行播放和录制... {device_text}")
+            self.root.update()
+
             # 播放和录制
             self.recorded_audio = self.audio_manager.simple_play_sync(
                 self.reference_audio,
@@ -213,7 +249,7 @@ class AudioFrequencyTestApp:
             })
             
             self.status_var.set("测试完成！")
-            messagebox.showinfo("成功", f"测试完成！\n硬件频响已保存到: {csv_path}")
+            messagebox.showinfo("成功", f"测试完成！\n{device_text}\n硬件频响已保存到: {csv_path}")
             
         except Exception as e:
             messagebox.showerror("错误", f"测试过程中出错: {str(e)}")

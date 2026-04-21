@@ -58,6 +58,20 @@ pip install -r requirements.txt
 python main.py
 ```
 
+### 命令行：直接指定两个WAV生成数据
+
+当你已经有“参考WAV”和“测试结果WAV”时，可直接生成硬件频响数据（不经过播放录制）：
+
+```bash
+python cli_test.py -w reference.wav --test-wav recorded.wav -o 3 -d ./test_results
+```
+
+说明：
+- `-w`：参考信号WAV
+- `--test-wav`：测试结果WAV
+- `-o`：倍频分析（`0/3/6/12`）
+- `-d`：输出目录
+
 ### GUI操作步骤
 
 1. **选择参考信号**
