@@ -8,6 +8,7 @@
 """
 
 import os
+import re
 from datetime import datetime
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
@@ -30,6 +31,7 @@ class CurveCompareApp:
 
         # name -> absolute csv path
         self.curve_files = {}
+        self.curve_offsets = {}
 
         self._build_ui()
         self.refresh_from_test_results()
@@ -86,7 +88,63 @@ class CurveCompareApp:
             row=0, column=2, rowspan=2, padx=10, pady=5
         )
 
-        bottom = ttk.LabelFrame(self.root, text="3) Output", padding=10)
+        manual = ttk.LabelFrame(self.root, text="3) Manual Curve Input", padding=10)
+        manual.pack(fill="both", expand=False, padx=10, pady=6)
+
+        tk.Label(manual, text="Curve Name:").grid(row=0, column=0, sticky="w", padx=5, pady=4)
+        self.manual_name_var = tk.StringVar(value="manual_curve")
+        tk.Entry(manual, textvariable=self.manual_name_var, width=28).grid(row=0, column=1, sticky="w", padx=5, pady=4)
+
+        tk.Label(manual, text="Initial Offset (dB):").grid(row=0, column=2, sticky="w", padx=5, pady=4)
+        self.manual_offset_var = tk.StringVar(value="0")
+        tk.Entry(manual, textvariable=self.manual_offset_var, width=12).grid(row=0, column=3, sticky="w", padx=5, pady=4)
+
+        hint = (
+            "Paste two rows from external tool, or manually enter frequency/value lists below. "
+            "Supported separators: space, comma, tab, newline."
+        )
+        tk.Label(manual, text=hint, fg="#555555", justify="left").grid(
+            row=1, column=0, columnspan=4, sticky="w", padx=5, pady=4
+        )
+
+        tk.Label(manual, text="Raw Table Paste:").grid(row=2, column=0, sticky="nw", padx=5, pady=4)
+        self.manual_table_text = tk.Text(manual, height=4, width=86, wrap="word")
+        self.manual_table_text.grid(row=2, column=1, columnspan=3, sticky="we", padx=5, pady=4)
+
+        tk.Label(manual, text="Frequencies (Hz):").grid(row=3, column=0, sticky="nw", padx=5, pady=4)
+        self.manual_freq_text = tk.Text(manual, height=3, width=40, wrap="word")
+        self.manual_freq_text.grid(row=3, column=1, sticky="we", padx=5, pady=4)
+
+        tk.Label(manual, text="Magnitudes (dB):").grid(row=3, column=2, sticky="nw", padx=5, pady=4)
+        self.manual_mag_text = tk.Text(manual, height=3, width=40, wrap="word")
+        self.manual_mag_text.grid(row=3, column=3, sticky="we", padx=5, pady=4)
+
+        tk.Button(manual, text="Create Manual Curve And Save", width=28,
+                  bg="#0969da", fg="white", command=self.create_manual_curve).grid(
+            row=4, column=3, sticky="e", padx=5, pady=6
+        )
+
+        offset_frame = ttk.LabelFrame(self.root, text="4) Curve Offset", padding=10)
+        offset_frame.pack(fill="x", padx=10, pady=6)
+
+        tk.Label(offset_frame, text="Curve:").grid(row=0, column=0, sticky="w", padx=5, pady=4)
+        self.offset_curve_var = tk.StringVar()
+        self.offset_curve_combo = ttk.Combobox(offset_frame, textvariable=self.offset_curve_var,
+                                               state="readonly", width=48)
+        self.offset_curve_combo.grid(row=0, column=1, sticky="w", padx=5, pady=4)
+
+        tk.Label(offset_frame, text="Shift (dB):").grid(row=0, column=2, sticky="w", padx=5, pady=4)
+        self.offset_value_var = tk.StringVar(value="0")
+        tk.Entry(offset_frame, textvariable=self.offset_value_var, width=12).grid(
+            row=0, column=3, sticky="w", padx=5, pady=4
+        )
+
+        tk.Button(offset_frame, text="Apply Offset", width=14,
+                  command=self.apply_curve_offset).grid(row=0, column=4, padx=5, pady=4)
+        tk.Button(offset_frame, text="Reset Offset", width=14,
+                  command=self.reset_curve_offset).grid(row=0, column=5, padx=5, pady=4)
+
+        bottom = ttk.LabelFrame(self.root, text="5) Output", padding=10)
         bottom.pack(fill="both", expand=False, padx=10, pady=6)
 
         self.output_text = tk.Text(bottom, height=10, wrap="word")
@@ -108,11 +166,14 @@ class CurveCompareApp:
         values = sorted(self.curve_files.keys())
         self.curve_a_combo["values"] = values
         self.curve_b_combo["values"] = values
+        self.offset_curve_combo["values"] = values
 
         if values and not self.curve_a_var.get():
             self.curve_a_var.set(values[0])
         if len(values) > 1 and not self.curve_b_var.get():
             self.curve_b_var.set(values[1])
+        if values and not self.offset_curve_var.get():
+            self.offset_curve_var.set(values[0])
 
     def refresh_from_test_results(self):
         self.status_var.set("Loading test_results CSV files...")
@@ -124,6 +185,7 @@ class CurveCompareApp:
         for path in csv_files:
             name = os.path.basename(path)
             self.curve_files[name] = os.path.abspath(path)
+            self.curve_offsets.setdefault(name, 0.0)
 
         self._refresh_listbox()
         self._log(f"Loaded {len(self.curve_files)} curves from test_results")
@@ -149,6 +211,7 @@ class CurveCompareApp:
                 name = f"{base} ({i}){ext}"
 
             self.curve_files[name] = os.path.abspath(path)
+            self.curve_offsets.setdefault(name, 0.0)
             added += 1
 
         self._refresh_listbox()
@@ -162,6 +225,7 @@ class CurveCompareApp:
         names = [self.listbox.get(i) for i in selected]
         for name in names:
             self.curve_files.pop(name, None)
+            self.curve_offsets.pop(name, None)
 
         self._refresh_listbox()
         self._log(f"Removed {len(names)} entries from list")
@@ -170,6 +234,172 @@ class CurveCompareApp:
         path = self.curve_files[curve_name]
         freqs, mag = self.data_manager.load_csv_data(path)
         return freqs, mag, path
+
+    def _get_curve_offset(self, curve_name):
+        return float(self.curve_offsets.get(curve_name, 0.0))
+
+    def _parse_numeric_sequence(self, text):
+        tokens = re.split(r"[\s,;]+", text.strip())
+        values = []
+        for token in tokens:
+            if not token:
+                continue
+            values.append(float(token))
+        return np.array(values, dtype=np.float64)
+
+    def _split_table_line(self, line):
+        if "\t" in line:
+            return [item.strip() for item in line.split("\t") if item.strip()]
+        return [item.strip() for item in re.split(r"\s+", line.strip()) if item.strip()]
+
+    def _parse_manual_table(self, text):
+        lines = [line.strip() for line in text.splitlines() if line.strip()]
+        if len(lines) < 2:
+            raise ValueError("Pasted table must contain at least 2 non-empty lines")
+
+        header_tokens = self._split_table_line(lines[0])
+        value_tokens = self._split_table_line(lines[1])
+
+        hz_index = None
+        for idx, token in enumerate(header_tokens):
+            if token.lower() == "hz":
+                hz_index = idx
+                break
+
+        if hz_index is None:
+            raise ValueError("Cannot find Hz column in pasted table")
+
+        frequencies = []
+        for token in header_tokens[hz_index + 1:]:
+            frequencies.append(float(token))
+
+        value_start = None
+        for idx, token in enumerate(value_tokens):
+            if token.lower() in {"dbspl", "db", "spl"}:
+                value_start = idx + 1
+                break
+
+        if value_start is None:
+            numeric_tail = []
+            for token in value_tokens:
+                try:
+                    numeric_tail.append(float(token))
+                except ValueError:
+                    continue
+            if len(numeric_tail) < len(frequencies):
+                raise ValueError("Cannot locate enough numeric magnitude values in pasted table")
+            magnitudes = numeric_tail[-len(frequencies):]
+        else:
+            magnitudes = [float(token) for token in value_tokens[value_start:value_start + len(frequencies)]]
+
+        if len(frequencies) != len(magnitudes):
+            raise ValueError("Frequency count does not match magnitude count")
+
+        return np.array(frequencies, dtype=np.float64), np.array(magnitudes, dtype=np.float64)
+
+    def _sanitize_curve_name(self, name):
+        sanitized = re.sub(r"[^A-Za-z0-9._-]+", "_", name.strip())
+        return sanitized.strip("_") or "manual_curve"
+
+    def _format_curve_label(self, name):
+        offset = self._get_curve_offset(name)
+        if abs(offset) < 1e-12:
+            return name
+        return f"{name} ({offset:+.2f} dB)"
+
+    def create_manual_curve(self):
+        curve_name = self.manual_name_var.get().strip()
+        if not curve_name:
+            messagebox.showwarning("Warning", "Please enter a curve name")
+            return
+
+        try:
+            initial_offset = float(self.manual_offset_var.get().strip() or "0")
+        except ValueError:
+            messagebox.showerror("Error", "Initial offset must be a valid number")
+            return
+
+        raw_table = self.manual_table_text.get("1.0", "end").strip()
+        freqs_text = self.manual_freq_text.get("1.0", "end").strip()
+        mags_text = self.manual_mag_text.get("1.0", "end").strip()
+
+        try:
+            if raw_table:
+                frequencies, magnitudes = self._parse_manual_table(raw_table)
+            else:
+                if not freqs_text or not mags_text:
+                    raise ValueError("Please paste a raw table or enter both frequency and magnitude lists")
+                frequencies = self._parse_numeric_sequence(freqs_text)
+                magnitudes = self._parse_numeric_sequence(mags_text)
+
+            if len(frequencies) != len(magnitudes):
+                raise ValueError("Frequency count does not match magnitude count")
+
+            if len(frequencies) < 2:
+                raise ValueError("At least 2 points are required")
+
+            order = np.argsort(frequencies)
+            frequencies = frequencies[order]
+            magnitudes = magnitudes[order]
+        except Exception as exc:
+            messagebox.showerror("Error", f"Failed to parse manual curve:\n{exc}")
+            return
+
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        safe_name = self._sanitize_curve_name(curve_name)
+        filename = f"manual_{safe_name}_{timestamp}.csv"
+
+        saved = self.data_manager.save_hardware_response_with_metadata(
+            frequencies,
+            magnitudes,
+            metadata={
+                "source": "curve_compare_tool_manual_input",
+                "curve_name": curve_name,
+                "initial_offset_db": initial_offset,
+                "points": int(len(frequencies)),
+                "freq_min_hz": float(frequencies[0]),
+                "freq_max_hz": float(frequencies[-1]),
+            },
+            filename=filename,
+        )
+
+        if not saved:
+            messagebox.showerror("Error", "Failed to save manual curve")
+            return
+
+        display_name = os.path.basename(saved)
+        self.curve_files[display_name] = os.path.abspath(saved)
+        self.curve_offsets[display_name] = initial_offset
+        self._refresh_listbox()
+        self._log(f"Created manual curve: {display_name} ({len(frequencies)} points)")
+        self.status_var.set(f"Created: {display_name}")
+
+    def apply_curve_offset(self):
+        curve_name = self.offset_curve_var.get().strip()
+        if not curve_name:
+            messagebox.showwarning("Warning", "Please choose a curve")
+            return
+
+        try:
+            offset_db = float(self.offset_value_var.get().strip())
+        except ValueError:
+            messagebox.showerror("Error", "Shift must be a valid number")
+            return
+
+        self.curve_offsets[curve_name] = offset_db
+        self._log(f"Applied offset {offset_db:+.2f} dB to {curve_name}")
+        self.status_var.set(f"Offset set: {curve_name} {offset_db:+.2f} dB")
+
+    def reset_curve_offset(self):
+        curve_name = self.offset_curve_var.get().strip()
+        if not curve_name:
+            messagebox.showwarning("Warning", "Please choose a curve")
+            return
+
+        self.curve_offsets[curve_name] = 0.0
+        self.offset_value_var.set("0")
+        self._log(f"Reset offset for {curve_name}")
+        self.status_var.set(f"Offset reset: {curve_name}")
 
     def plot_selected_curves(self):
         selected_idx = self.listbox.curselection()
@@ -185,7 +415,8 @@ class CurveCompareApp:
             if len(freqs) == 0:
                 self._log(f"Skip empty curve: {name}")
                 continue
-            plt.semilogx(freqs, mag, linewidth=1.8, label=name)
+            shifted_mag = mag + self._get_curve_offset(name)
+            plt.semilogx(freqs, shifted_mag, linewidth=1.8, label=self._format_curve_label(name))
 
         plt.axhline(y=0, color="k", linestyle="--", linewidth=1, alpha=0.5)
         plt.grid(True, which="both", alpha=0.3)
@@ -230,6 +461,11 @@ class CurveCompareApp:
         f1, m1, p1 = self._load_curve(curve_a)
         f2, m2, p2 = self._load_curve(curve_b)
 
+        offset_a = self._get_curve_offset(curve_a)
+        offset_b = self._get_curve_offset(curve_b)
+        m1 = m1 + offset_a
+        m2 = m2 + offset_b
+
         if len(f1) == 0 or len(f2) == 0:
             messagebox.showerror("Error", "One of the selected curves is empty")
             return
@@ -254,6 +490,8 @@ class CurveCompareApp:
                 "operation": "A - B",
                 "curve_a": curve_a,
                 "curve_b": curve_b,
+                "curve_a_offset_db": offset_a,
+                "curve_b_offset_db": offset_b,
                 "curve_a_path": p1,
                 "curve_b_path": p2,
                 "points": int(len(target_f)),
@@ -272,7 +510,13 @@ class CurveCompareApp:
         self._refresh_listbox()
 
         plt.figure(figsize=(12, 6), dpi=100)
-        plt.semilogx(target_f, diff, color="#2da44e", linewidth=2, label=f"{curve_a} - {curve_b}")
+        plt.semilogx(
+            target_f,
+            diff,
+            color="#2da44e",
+            linewidth=2,
+            label=f"{self._format_curve_label(curve_a)} - {self._format_curve_label(curve_b)}",
+        )
         plt.axhline(y=0, color="k", linestyle="--", linewidth=1, alpha=0.5)
         plt.grid(True, which="both", alpha=0.3)
         plt.xlabel("Frequency (Hz)")
