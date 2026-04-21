@@ -16,6 +16,7 @@ from signal_processor import SignalProcessor
 from data_manager import DataManager
 from visualization import Visualization
 from config import *
+from encoding_utils import setup_text_encoding
 
 
 def example_1_basic_test():
@@ -280,4 +281,5 @@ def main():
 
 
 if __name__ == "__main__":
+    setup_text_encoding()
     main()

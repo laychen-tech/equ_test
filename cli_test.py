@@ -16,6 +16,7 @@ from audio_manager import AudioManager
 from signal_processor import SignalProcessor
 from data_manager import DataManager
 from visualization import Visualization
+from encoding_utils import setup_text_encoding
 
 
 def main():
@@ -45,7 +46,7 @@ def main():
     # 倍频选项
     parser.add_argument('-o', '--octave', type=int, default=3,
                        choices=[0, 3, 6, 12],
-                       help='倍频分analysis: 3=1/3, 6=1/6, 12=1/12, 0=不分析 (默认: 3)')
+                       help='倍频分析: 3=1/3, 6=1/6, 12=1/12, 0=不分析 (默认: 3)')
     
     # 采样率
     parser.add_argument('-s', '--sample-rate', type=int, default=44100,
@@ -237,4 +238,5 @@ def compare_csv_files(csv_files, output_dir, no_plot, verbose):
 
 
 if __name__ == "__main__":
+    setup_text_encoding()
     main()

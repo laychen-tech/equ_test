@@ -36,7 +36,7 @@ class DataManager:
         filepath = os.path.join(self.output_dir, filename)
         
         try:
-            with open(filepath, 'w', newline='') as f:
+            with open(filepath, 'w', newline='', encoding='utf-8-sig') as f:
                 writer = csv.writer(f)
                 writer.writerow(['Frequency (Hz)', 'Magnitude (dB)'])
                 for freq, mag in zip(frequencies, magnitude):
@@ -71,15 +71,15 @@ class DataManager:
         
         try:
             # 保存频响数据
-            with open(filepath, 'w', newline='') as f:
+            with open(filepath, 'w', newline='', encoding='utf-8-sig') as f:
                 writer = csv.writer(f)
                 writer.writerow(['Frequency (Hz)', 'Magnitude (dB)'])
                 for freq, mag in zip(frequencies, hardware_response):
                     writer.writerow([float(freq), float(mag)])
             
             # 保存元数据
-            with open(metadata_path, 'w') as f:
-                json.dump(metadata, f, indent=2)
+            with open(metadata_path, 'w', encoding='utf-8') as f:
+                json.dump(metadata, f, indent=2, ensure_ascii=False)
             
             print(f"硬件频响已保存到: {filepath}")
             print(f"元数据已保存到: {metadata_path}")
@@ -102,7 +102,7 @@ class DataManager:
             frequencies = []
             magnitude = []
             
-            with open(filepath, 'r') as f:
+            with open(filepath, 'r', encoding='utf-8-sig') as f:
                 reader = csv.reader(f)
                 next(reader)  # 跳过header
                 for row in reader:
@@ -182,8 +182,8 @@ class DataManager:
                     "frequencies_count": len(result.get("frequencies", []))
                 })
             
-            with open(filepath, 'w') as f:
-                json.dump(summary, f, indent=2)
+            with open(filepath, 'w', encoding='utf-8') as f:
+                json.dump(summary, f, indent=2, ensure_ascii=False)
             
             print(f"测试总结已保存到: {filepath}")
         except Exception as e:

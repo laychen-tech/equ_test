@@ -10,6 +10,7 @@ import numpy as np
 from signal_processor import SignalProcessor
 from data_manager import DataManager
 from visualization import Visualization
+from encoding_utils import setup_text_encoding
 import os
 
 
@@ -122,4 +123,5 @@ def quick_demo():
 
 
 if __name__ == "__main__":
+    setup_text_encoding()
     quick_demo()

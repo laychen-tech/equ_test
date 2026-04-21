@@ -5,6 +5,7 @@
 
 import sys
 import subprocess
+from encoding_utils import setup_text_encoding
 
 
 def check_python_version():
@@ -133,4 +134,5 @@ def main():
 
 
 if __name__ == "__main__":
+    setup_text_encoding()
     sys.exit(main())
