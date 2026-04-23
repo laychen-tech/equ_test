@@ -1,8 +1,0 @@
-{
-  "source": "curve_compare_tool_manual_input",
-  "curve_name": "real-test",
-  "initial_offset_db": 0.0,
-  "points": 9,
-  "freq_min_hz": 50.0,
-  "freq_max_hz": 4500.0
-}

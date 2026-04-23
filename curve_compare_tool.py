@@ -22,19 +22,36 @@ from data_manager import DataManager
 
 
 PLOT_FREQ_MIN_HZ = 100.0
+# Speaker
+
+# LOWER_LIMIT_POINTS = np.array([
+#     [100.0, 0.0],
+#     [250.0, 0.0],
+#     [350.0, -1.0],
+#     [10000.0, -1.0],
+# ], dtype=np.float64)
+
+# UPPER_LIMIT_POINTS = np.array([
+#     [200.0, -20.0],
+#     [350.0, -14.0],
+#     [5000.0, -14.0],
+#     [6300.0, -20.0],
+# ], dtype=np.float64)
+
+# Capture limits (for reference, not strictly enforced)
 
 LOWER_LIMIT_POINTS = np.array([
-    [100.0, 0.0],
-    [250.0, 0.0],
-    [350.0, -1.0],
-    [10000.0, -1.0],
+    [100.0, -10.0],
+    [250.0, -10.0],
+    [350.0, -10.0],
+    [10000.0, -10.0],
 ], dtype=np.float64)
 
 UPPER_LIMIT_POINTS = np.array([
     [200.0, -20.0],
-    [350.0, -14.0],
-    [5000.0, -14.0],
-    [6300.0, -20.0],
+    [350.0, -20.0],
+    [5000.0, -20.0],
+    [6300.0, -25.0],
 ], dtype=np.float64)
 
 
@@ -120,6 +137,21 @@ class CurveCompareApp:
                   bg="#2da44e", fg="white", command=self.create_difference_curve).grid(
             row=0, column=2, rowspan=2, padx=10, pady=5
         )
+
+        self.subtract_use_fractional_var = tk.BooleanVar(value=False)
+        tk.Checkbutton(
+            middle,
+            text="Preprocess A/B as fractional octave",
+            variable=self.subtract_use_fractional_var,
+        ).grid(row=2, column=0, sticky="w", padx=5, pady=4)
+        self.subtract_fractional_var = tk.StringVar(value="3")
+        ttk.Combobox(
+            middle,
+            textvariable=self.subtract_fractional_var,
+            values=["3", "6", "12"],
+            state="readonly",
+            width=8,
+        ).grid(row=2, column=1, sticky="w", padx=5, pady=4)
 
         manual = ttk.LabelFrame(self.root, text="3) Manual Curve Input", padding=10)
         manual.pack(fill="both", expand=False, padx=10, pady=6)
@@ -694,6 +726,21 @@ class CurveCompareApp:
         m2_interp = np.interp(target_f, f2, m2)
         return target_f, m1_target, m2_interp
 
+    def _prepare_curve_for_subtraction(self, freqs, mags):
+        if not self.subtract_use_fractional_var.get():
+            return freqs, mags, None
+
+        try:
+            fraction = int(self.subtract_fractional_var.get())
+        except ValueError:
+            raise ValueError("Fractional octave must be 3, 6, or 12")
+
+        _, _, band_values, centers = self._fractional_octave_average(freqs, mags, fraction)
+        if len(centers) < 2:
+            raise ValueError("Not enough fractional-octave points for subtraction")
+
+        return centers, band_values, fraction
+
     def create_difference_curve(self):
         curve_a = self.curve_a_var.get().strip()
         curve_b = self.curve_b_var.get().strip()
@@ -718,6 +765,15 @@ class CurveCompareApp:
             messagebox.showerror("Error", "One of the selected curves is empty")
             return
 
+        try:
+            f1, m1, subtraction_fraction = self._prepare_curve_for_subtraction(f1, m1)
+            f2, m2, subtraction_fraction_b = self._prepare_curve_for_subtraction(f2, m2)
+            if subtraction_fraction != subtraction_fraction_b:
+                subtraction_fraction = subtraction_fraction or subtraction_fraction_b
+        except Exception as exc:
+            messagebox.showerror("Error", f"Fractional-octave preprocessing failed:\n{exc}")
+            return
+
         target_f, m1_target, m2_interp = self._align_for_subtraction(f1, m1, f2, m2)
         if len(target_f) == 0:
             messagebox.showerror("Error", "The two curves do not have overlapping frequency range")
@@ -740,6 +796,8 @@ class CurveCompareApp:
                 "curve_b": curve_b,
                 "curve_a_offset_db": offset_a,
                 "curve_b_offset_db": offset_b,
+                "fractional_preprocess": bool(self.subtract_use_fractional_var.get()),
+                "fractional_octave": int(subtraction_fraction) if subtraction_fraction else None,
                 "curve_a_path": p1,
                 "curve_b_path": p2,
                 "points": int(len(target_f)),
@@ -769,7 +827,10 @@ class CurveCompareApp:
         plt.grid(True, which="both", alpha=0.3)
         plt.xlabel("Frequency (Hz)")
         plt.ylabel("Magnitude Difference (dB)")
-        plt.title("Difference Curve (A - B)")
+        title = "Difference Curve (A - B)"
+        if subtraction_fraction:
+            title = f"Difference Curve (A - B) after 1/{subtraction_fraction} octave"
+        plt.title(title)
         plt.legend(loc="best", fontsize=9)
         plt.xlim(left=PLOT_FREQ_MIN_HZ)
         plt.tight_layout()
