@@ -1,7 +1,6 @@
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 import os
-import csv
 import numpy as np
 from datetime import datetime
 from audio_manager import AudioManager
@@ -200,6 +199,14 @@ class AudioFrequencyTestApp:
                     hw_freqs, hw_response, fraction=fraction
                 )
                 octave_data = (octave_freqs, octave_response)
+
+            # 计算 PESQ（语音质量损耗指标）
+            self.status_var.set("正在计算PESQ...")
+            self.root.update()
+            pesq_result = self.signal_processor.compute_pesq_score(
+                self.reference_audio,
+                self.recorded_audio
+            )
             
             # 保存结果
             timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -211,7 +218,8 @@ class AudioFrequencyTestApp:
                     "timestamp": timestamp,
                     "reference_signal_file": os.path.basename(wav_file),
                     "fractional_octave": octave_choice,
-                    "sample_rate": self.sample_rate
+                    "sample_rate": self.sample_rate,
+                    "pesq": pesq_result
                 },
                 filename=csv_filename
             )
@@ -234,9 +242,6 @@ class AudioFrequencyTestApp:
                 )
                 fig2_path = csv_path.replace('.csv', '_comparison.png')
                 self.visualization.save_figure(fig2, fig2_path)
-                
-                import matplotlib.pyplot as plt
-                plt.show()
             
             # 储存到历史记录
             self.test_history.append({
@@ -249,7 +254,15 @@ class AudioFrequencyTestApp:
             })
             
             self.status_var.set("测试完成！")
-            messagebox.showinfo("成功", f"测试完成！\n{device_text}\n硬件频响已保存到: {csv_path}")
+            if pesq_result.get("status") == "ok":
+                pesq_text = f"PESQ(WB): {pesq_result.get('score', 0):.3f}"
+            else:
+                pesq_text = f"PESQ计算失败: {pesq_result.get('error', '')}"
+
+            messagebox.showinfo(
+                "成功",
+                f"测试完成！\n{device_text}\n{pesq_text}\n硬件频响已保存到: {csv_path}"
+            )
             
         except Exception as e:
             messagebox.showerror("错误", f"测试过程中出错: {str(e)}")

@@ -95,6 +95,7 @@ def main():
         ("matplotlib", lambda: check_package("matplotlib")),
         ("sounddevice", lambda: check_package("sounddevice")),
         ("soundfile", lambda: check_package("soundfile")),
+        ("pesq", lambda: check_package("pesq")),
         ("音频设备", check_audio_devices),
     ]
     

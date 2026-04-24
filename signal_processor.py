@@ -169,3 +169,66 @@ class SignalProcessor:
             scale = target_linear / rms
             return audio_data * scale
         return audio_data
+
+    def compute_pesq_score(self, reference_audio, degraded_audio, target_sr=16000):
+        """
+        计算 PESQ（默认宽带 WB, 16kHz）。
+
+        Returns:
+        - dict: {
+            "score": float or None,
+            "mode": "wb",
+            "sample_rate": int,
+            "aligned_samples": int,
+            "status": "ok" | "failed",
+            "error": str
+          }
+        """
+        result = {
+            "score": None,
+            "mode": "wb",
+            "sample_rate": target_sr,
+            "aligned_samples": 0,
+            "status": "failed",
+            "error": ""
+        }
+
+        try:
+            from pesq import pesq
+        except Exception as e:
+            result["error"] = f"pesq库不可用: {e}"
+            return result
+
+        try:
+            ref = np.asarray(reference_audio, dtype=np.float32).flatten()
+            deg = np.asarray(degraded_audio, dtype=np.float32).flatten()
+
+            if len(ref) == 0 or len(deg) == 0:
+                result["error"] = "输入音频为空"
+                return result
+
+            # 重采样到 PESQ 宽带所需的 16k。
+            if self.sample_rate != target_sr:
+                gcd = np.gcd(self.sample_rate, target_sr)
+                up = target_sr // gcd
+                down = self.sample_rate // gcd
+                ref = signal.resample_poly(ref, up, down).astype(np.float32)
+                deg = signal.resample_poly(deg, up, down).astype(np.float32)
+
+            # 对齐长度，优先取重叠区间。
+            min_len = min(len(ref), len(deg))
+            if min_len < int(0.25 * target_sr):
+                result["error"] = "有效音频太短，无法计算 PESQ"
+                return result
+
+            ref = ref[:min_len]
+            deg = deg[:min_len]
+            result["aligned_samples"] = int(min_len)
+
+            score = float(pesq(target_sr, ref, deg, 'wb'))
+            result["score"] = score
+            result["status"] = "ok"
+            return result
+        except Exception as e:
+            result["error"] = f"PESQ计算失败: {e}"
+            return result
